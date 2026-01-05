@@ -1,13 +1,13 @@
 #!/bin/bash
 
-# Script to switch between GitHub and local REVM development
+# Script to switch between GitHub and vendored REVM patches
 
 usage() {
     echo "Usage: $0 [github|local]"
     echo ""
-    echo "Switch between GitHub and local REVM dependencies:"
-    echo "  github - Use 0xFacet/facet-revm tag v3.1.0-facet (default)"
-    echo "  local  - Use local REVM development path"
+    echo "Switch between GitHub and vendored REVM dependencies:"
+    echo "  local  - Use vendored REVM sources (default)"
+    echo "  github - Use GitHub REVM patches (requires network)"
     echo ""
     echo "Example:"
     echo "  $0 local    # Switch to local development"
@@ -15,7 +15,7 @@ usage() {
     exit 1
 }
 
-MODE=${1:-github}
+MODE=${1:-local}
 
 if [[ "$MODE" != "github" && "$MODE" != "local" ]]; then
     usage
@@ -27,7 +27,7 @@ echo "🔧 Switching REVM dependencies to: $MODE"
 cp Cargo.toml Cargo.toml.bak
 
 if [ "$MODE" = "local" ]; then
-    echo "📁 Switching to local REVM development..."
+    echo "📁 Switching to vendored REVM..."
     
     # Comment out git dependencies and uncomment local paths
     sed -i '' '
@@ -47,41 +47,40 @@ if [ "$MODE" = "local" ]; then
     ' Cargo.toml
     
     sed -i '' '
-    /^# revm = { version = "22.0.1", path = "\.\.\/revm\/crates\/revm"/s/^# //
-    /^# revm-bytecode = { path = "\.\.\/revm\/crates\/bytecode"/s/^# //
-    /^# revm-context = { path = "\.\.\/revm\/crates\/context"/s/^# //
-    /^# revm-context-interface = { path = "\.\.\/revm\/crates\/context\/interface"/s/^# //
-    /^# revm-database = { path = "\.\.\/revm\/crates\/database"/s/^# //
-    /^# revm-database-interface = { path = "\.\.\/revm\/crates\/database\/interface"/s/^# //
-    /^# revm-handler = { path = "\.\.\/revm\/crates\/handler"/s/^# //
-    /^# revm-inspector = { path = "\.\.\/revm\/crates\/inspector"/s/^# //
-    /^# revm-interpreter = { path = "\.\.\/revm\/crates\/interpreter"/s/^# //
-    /^# revm-precompile = { path = "\.\.\/revm\/crates\/precompile"/s/^# //
-    /^# revm-primitives = { path = "\.\.\/revm\/crates\/primitives"/s/^# //
-    /^# revm-state = { path = "\.\.\/revm\/crates\/state"/s/^# //
-    /^# op-revm = { version = "3.0.1", path = "\.\.\/revm\/crates\/optimism"/s/^# //
+    /^# revm = { version = "22.0.1", path = "vendor\/revm\/crates\/revm"/s/^# //
+    /^# revm-bytecode = { path = "vendor\/revm\/crates\/bytecode"/s/^# //
+    /^# revm-context = { path = "vendor\/revm\/crates\/context"/s/^# //
+    /^# revm-context-interface = { path = "vendor\/revm\/crates\/context\/interface"/s/^# //
+    /^# revm-database = { path = "vendor\/revm\/crates\/database"/s/^# //
+    /^# revm-database-interface = { path = "vendor\/revm\/crates\/database\/interface"/s/^# //
+    /^# revm-handler = { path = "vendor\/revm\/crates\/handler"/s/^# //
+    /^# revm-inspector = { path = "vendor\/revm\/crates\/inspector"/s/^# //
+    /^# revm-interpreter = { path = "vendor\/revm\/crates\/interpreter"/s/^# //
+    /^# revm-precompile = { path = "vendor\/revm\/crates\/precompile"/s/^# //
+    /^# revm-primitives = { path = "vendor\/revm\/crates\/primitives"/s/^# //
+    /^# revm-state = { path = "vendor\/revm\/crates\/state"/s/^# //
+    /^# op-revm = { version = "3.0.1", path = "vendor\/revm\/crates\/optimism"/s/^# //
     ' Cargo.toml
     
-    echo "✅ Switched to local REVM at ../revm"
-    echo "⚠️  Make sure your local REVM is at ../revm relative to this directory"
+    echo "✅ Using vendored REVM at vendor/revm"
 else
     echo "🌐 Switching to GitHub REVM..."
     
     # Comment out local paths and uncomment git dependencies
     sed -i '' '
-    /^revm = { version = "22.0.1", path = "\.\.\/revm\/crates\/revm"/s/^/# /
-    /^revm-bytecode = { path = "\.\.\/revm\/crates\/bytecode"/s/^/# /
-    /^revm-context = { path = "\.\.\/revm\/crates\/context"/s/^/# /
-    /^revm-context-interface = { path = "\.\.\/revm\/crates\/context\/interface"/s/^/# /
-    /^revm-database = { path = "\.\.\/revm\/crates\/database"/s/^/# /
-    /^revm-database-interface = { path = "\.\.\/revm\/crates\/database\/interface"/s/^/# /
-    /^revm-handler = { path = "\.\.\/revm\/crates\/handler"/s/^/# /
-    /^revm-inspector = { path = "\.\.\/revm\/crates\/inspector"/s/^/# /
-    /^revm-interpreter = { path = "\.\.\/revm\/crates\/interpreter"/s/^/# /
-    /^revm-precompile = { path = "\.\.\/revm\/crates\/precompile"/s/^/# /
-    /^revm-primitives = { path = "\.\.\/revm\/crates\/primitives"/s/^/# /
-    /^revm-state = { path = "\.\.\/revm\/crates\/state"/s/^/# /
-    /^op-revm = { version = "3.0.1", path = "\.\.\/revm\/crates\/optimism"/s/^/# /
+    /^revm = { version = "22.0.1", path = "vendor\/revm\/crates\/revm"/s/^/# /
+    /^revm-bytecode = { path = "vendor\/revm\/crates\/bytecode"/s/^/# /
+    /^revm-context = { path = "vendor\/revm\/crates\/context"/s/^/# /
+    /^revm-context-interface = { path = "vendor\/revm\/crates\/context\/interface"/s/^/# /
+    /^revm-database = { path = "vendor\/revm\/crates\/database"/s/^/# /
+    /^revm-database-interface = { path = "vendor\/revm\/crates\/database\/interface"/s/^/# /
+    /^revm-handler = { path = "vendor\/revm\/crates\/handler"/s/^/# /
+    /^revm-inspector = { path = "vendor\/revm\/crates\/inspector"/s/^/# /
+    /^revm-interpreter = { path = "vendor\/revm\/crates\/interpreter"/s/^/# /
+    /^revm-precompile = { path = "vendor\/revm\/crates\/precompile"/s/^/# /
+    /^revm-primitives = { path = "vendor\/revm\/crates\/primitives"/s/^/# /
+    /^revm-state = { path = "vendor\/revm\/crates\/state"/s/^/# /
+    /^op-revm = { version = "3.0.1", path = "vendor\/revm\/crates\/optimism"/s/^/# /
     ' Cargo.toml
     
     sed -i '' '
@@ -100,7 +99,7 @@ else
     /^# op-revm = { version = "3.0.1", git = "https:\/\/github.com\/0xFacet\/facet-revm"/s/^# //
     ' Cargo.toml
     
-    echo "✅ Switched to GitHub REVM (0xFacet/facet-revm tag v3.1.0-facet)"
+    echo "✅ Switched to GitHub REVM patches"
 fi
 
 echo ""

@@ -27,3 +27,11 @@ prestate-artifacts-*
 facet-fixture/
 
 .envrc
+
+# Validation artifacts
+tmp/
+bulk_validation_results_*/
+validation_*/
+
+# Vendored upstream repos (keep sources, drop large fixture/test corpora)
+vendor/revm/tests/

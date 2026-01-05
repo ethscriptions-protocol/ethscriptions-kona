@@ -12,14 +12,15 @@ use alloy_transport_http::{Client, Http};
 use kona_genesis::RollupConfig;
 use kona_mpt::{NoopTrieHinter, TrieNode, TrieProvider};
 use kona_registry::ROLLUP_CONFIGS;
-use kona_genesis::{BaseFeeConfig, ChainGenesis, HardForkConfig, SystemConfig};
+use kona_genesis::{ChainGenesis, HardForkConfig, SystemConfig};
 use alloy_eips::BlockNumHash;
-use alloy_primitives::{address, b256, U256};
+use alloy_primitives::U256;
 use op_alloy_rpc_types_engine::OpPayloadAttributes;
 use rocksdb::{DB, Options};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
 use tokio::{fs, runtime::Handle, sync::Mutex};
+use tracing::{debug, warn};
 
 /// Executes a [ExecutorTestFixture] stored at the passed `fixture_path` and asserts that the
 /// produced block hash matches the expected block hash.
@@ -112,12 +113,16 @@ impl ExecutorTestFixtureCreator {
     /// Create a static test fixture with the configuration provided.
     pub async fn create_static_fixture(self) {
         let chain_id = self.provider.get_chain_id().await.expect("Failed to get chain ID");
-        let rollup_config = ROLLUP_CONFIGS.get(&chain_id)
-            .cloned()
-            .unwrap_or_else(|| {
-                println!("⚠️  Chain ID {} not found in registry, using custom facet config", chain_id);
-                create_custom_facet_config(chain_id)
-            });
+        let rollup_config = match ROLLUP_CONFIGS.get(&chain_id).cloned() {
+            Some(cfg) => cfg,
+            None => {
+                warn!(
+                    chain_id,
+                    "chain id not found in registry; deriving an Ethscriptions rollup config from chain state"
+                );
+                derive_ethscriptions_rollup_config(&self.provider, chain_id).await
+            }
+        };
 
         let executing_block = self
             .provider
@@ -145,40 +150,59 @@ impl ExecutorTestFixtureCreator {
                         .request::<&[B256; 1], Bytes>("debug_getRawTransaction", &[*tx_hash])
                         .await
                         .expect("Block not found");
-                    
-                    // Debug logging
-                    println!("=== GETH Transaction {} (hash: {}) ===", i, tx_hash);
-                    println!("  Raw length: {} bytes", tx.len());
-                    println!("  First 40 bytes: {:02x?}", &tx[..40.min(tx.len())]);
-                    
-                    // Try to identify transaction type
-                    if tx.len() > 0 {
+
+                    debug!(
+                        block_number = self.block_number,
+                        tx_index = i,
+                        tx_hash = %tx_hash,
+                        raw_len = tx.len(),
+                        raw_prefix = ?&tx[..40.min(tx.len())],
+                        "fetched raw tx bytes from l2 geth"
+                    );
+
+                    // Identify transaction type for debugging (deposits should be 0x7d).
+                    if !tx.is_empty() {
                         match tx[0] {
                             0x7e => {
                                 panic!("Legacy deposit transaction type 0x7e is not supported. Only Bluebird deposits (0x7d) are supported.");
                             },
                             0x7d => {
-                                println!("  Type: DEPOSIT (0x7d - Bluebird)");
-                                // Also fetch the transaction details to see mint value
-                                let tx_details: serde_json::Value = self
-                                    .provider
-                                    .client()
-                                    .request("eth_getTransactionByHash", &[*tx_hash])
-                                    .await
-                                    .expect("Failed to get transaction details");
-                                if let Some(mint) = tx_details.get("mint") {
-                                    println!("  Mint value from Geth: {}", mint);
-                                }
+                                debug!(
+                                    block_number = self.block_number,
+                                    tx_index = i,
+                                    tx_hash = %tx_hash,
+                                    "tx type: deposit (0x7d)"
+                                );
                             },
-                            0x02 => println!("  Type: EIP-1559 (0x02)"),
-                            0x01 => println!("  Type: EIP-2930 (0x01)"),
-                            _ => println!("  Type: Unknown or Legacy (0x{:02x})", tx[0]),
+                            0x02 => debug!(
+                                block_number = self.block_number,
+                                tx_index = i,
+                                tx_hash = %tx_hash,
+                                "tx type: eip1559 (0x02)"
+                            ),
+                            0x01 => debug!(
+                                block_number = self.block_number,
+                                tx_index = i,
+                                tx_hash = %tx_hash,
+                                "tx type: eip2930 (0x01)"
+                            ),
+                            other => debug!(
+                                block_number = self.block_number,
+                                tx_index = i,
+                                tx_hash = %tx_hash,
+                                tx_type = other,
+                                "tx type: unknown"
+                            ),
                         }
                     }
                     
                     encoded_transactions.push(tx);
                 }
-                println!("=== Total transactions from Geth: {} ===\n", encoded_transactions.len());
+                debug!(
+                    block_number = self.block_number,
+                    txs = encoded_transactions.len(),
+                    "fetched all txs from l2 geth"
+                );
                 encoded_transactions
             }
             _ => panic!("Only BlockTransactions::Hashes are supported."),
@@ -212,6 +236,7 @@ impl ExecutorTestFixtureCreator {
             expected_block_hash: executing_header.hash_slow(),
         };
 
+        let block_number = self.block_number;
         let mut executor = StatelessL2Builder::new(
             &rollup_config,
             OpEvmFactory::default(),
@@ -221,20 +246,15 @@ impl ExecutorTestFixtureCreator {
         );
         let outcome = executor.build_block(payload_attrs).expect("Failed to execute block");
 
-        // Debug: Print execution details
-        println!("\n=== Execution Results ===");
-        println!("Gas used: {} (expected: {})", outcome.execution_result.gas_used, executing_header.gas_used);
-        println!("Receipts count: {}", outcome.execution_result.receipts.len());
-        
-        // Print receipt details to see gas usage per transaction
-        for (i, receipt) in outcome.execution_result.receipts.iter().enumerate() {
-            println!("\nReceipt {}: {:?}", i, receipt);
-        }
-        
-        // Print state root comparison
-        println!("\n=== State Root Comparison ===");
-        println!("Kona state root:  {:?}", outcome.header.state_root);
-        println!("Geth state root:  {:?}", executing_header.state_root);
+        debug!(
+            block_number,
+            gas_used = outcome.execution_result.gas_used,
+            expected_gas_used = executing_header.gas_used,
+            receipts = outcome.execution_result.receipts.len(),
+            kona_state_root = ?outcome.header.state_root,
+            geth_state_root = ?executing_header.state_root,
+            "execution-fixture execution results"
+        );
         
         assert_eq!(
             outcome.header.inner(),
@@ -419,58 +439,81 @@ pub enum TestTrieNodeProviderError {
     KVStore,
 }
 
-/// Creates a custom rollup config for the facet chain when not found in registry
-fn create_custom_facet_config(chain_id: u64) -> RollupConfig {
+async fn derive_ethscriptions_rollup_config(provider: &RootProvider, chain_id: u64) -> RollupConfig {
+    const ETHSCRIPTIONS_MAINNET_CHAIN_ID: u64 = 0xeeee;
+    const ETHSCRIPTIONS_SEPOLIA_CHAIN_ID: u64 = 0xeeeea;
+    const ETHSCRIPTIONS_MAINNET_CANCUN_TIME: u64 = 1710338135;
+
+    let l1_chain_id = match chain_id {
+        ETHSCRIPTIONS_MAINNET_CHAIN_ID => 1,
+        ETHSCRIPTIONS_SEPOLIA_CHAIN_ID => 11_155_111,
+        _ => 1,
+    };
+
+    let genesis_block = provider
+        .get_block_by_number(0u64.into())
+        .await
+        .expect("Failed to get L2 genesis block")
+        .expect("L2 genesis block not found");
+
+    let genesis_header = genesis_block.header;
+    let l2_genesis = BlockNumHash { hash: genesis_header.hash_slow(), number: genesis_header.number };
+
+    let first_tx_hash = match &genesis_block.transactions {
+        BlockTransactions::Hashes(txs) => *txs.first().expect("L2 genesis block has no transactions"),
+        _ => panic!("Expected transaction hashes for L2 genesis block"),
+    };
+
+    let tx_details: serde_json::Value = provider
+        .client()
+        .request("eth_getTransactionByHash", &[*first_tx_hash])
+        .await
+        .expect("Failed to fetch L2 genesis block first transaction");
+
+    let input_hex = tx_details
+        .get("input")
+        .and_then(|v| v.as_str())
+        .unwrap_or("0x");
+    let input_bytes = Bytes::from(
+        hex::decode(input_hex.trim_start_matches("0x"))
+            .expect("Failed to decode L2 genesis block first transaction input"),
+    );
+
+    let l1_info = kona_protocol::L1BlockInfoTx::decode_calldata(input_bytes.as_ref())
+        .expect("Failed to decode L1 attributes tx calldata from L2 genesis block");
+    let l1_genesis = l1_info.id();
+
     RollupConfig {
         genesis: ChainGenesis {
-            l1: BlockNumHash {
-                hash: b256!("0x481724ee99b1f4cb71d826e2ec5a37265f460e9b112315665c977f4050b0af54"),
-                number: 10,
-            },
-            l2: BlockNumHash {
-                hash: b256!("0x88aedfbf7dea6bfa2c4ff315784ad1a7f145d8f650969359c003bbed68c87631"),
-                number: 0,
-            },
-            l2_time: 1725557164,
+            l1: l1_genesis,
+            l2: l2_genesis,
+            l2_time: genesis_header.timestamp,
             system_config: Some(SystemConfig {
-                batcher_address: address!("c81f87a644b41e49b3221f41251f15c6cb00ce03"),
+                batcher_address: alloy_primitives::Address::ZERO,
                 overhead: U256::ZERO,
-                scalar: U256::from(1_000_000u64),
-                gas_limit: 30_000_000,
-                base_fee_scalar: Some(1368),
-                blob_base_fee_scalar: Some(810949),
+                scalar: U256::ZERO,
+                gas_limit: 10_000_000_000,
+                base_fee_scalar: Some(0),
+                blob_base_fee_scalar: Some(1),
                 ..Default::default()
             }),
         },
-        l1_chain_id: 1, // Ethereum mainnet
+        l1_chain_id,
         l2_chain_id: chain_id,
         block_time: 12,
         max_sequencer_drift: 600,
         seq_window_size: 3600,
         channel_timeout: 300,
         hardforks: HardForkConfig {
-            regolith_time: Some(0),
-            canyon_time: Some(0),
-            delta_time: Some(0),
-            ecotone_time: Some(0),
-            fjord_time: Some(0),
-            isthmus_time: None,
+            // Ethscriptions mainnet activates Cancun at `cancunTime` from the op-geth genesis.
+            // We map this to OP's Ecotone/Fjord executor spec gating so pre-Cancun blocks do not
+            // require `parentBeaconBlockRoot`.
+            ecotone_time: (chain_id == ETHSCRIPTIONS_MAINNET_CHAIN_ID)
+                .then_some(ETHSCRIPTIONS_MAINNET_CANCUN_TIME),
+            fjord_time: (chain_id == ETHSCRIPTIONS_MAINNET_CHAIN_ID)
+                .then_some(ETHSCRIPTIONS_MAINNET_CANCUN_TIME),
             ..Default::default()
         },
-        batch_inbox_address: address!("ff00000000000000000000000000000000042069"),
-        deposit_contract_address: address!("08073dc48dde578137b8af042bcbc1c2491f1eb2"),
-        l1_system_config_address: address!("94ee52a9d8edd72a85dea7fae3ba6d75e4bf1710"),
-        protocol_versions_address: address!("0000000000000000000000000000000000000000"),
-        superchain_config_address: Some(address!("0000000000000000000000000000000000000000")),
-        da_challenge_address: Some(address!("0000000000000000000000000000000000000000")),
-        blobs_enabled_l1_timestamp: None,
-        granite_channel_timeout: 50,
-        interop_message_expiry_window: 3600,
-        alt_da_config: None,
-        chain_op_config: BaseFeeConfig {
-            eip1559_elasticity: 2,
-            eip1559_denominator: 8,
-            eip1559_denominator_canyon: 8,
-        }
+        ..Default::default()
     }
 }

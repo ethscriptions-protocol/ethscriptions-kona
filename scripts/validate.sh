@@ -19,6 +19,7 @@ Examples:
   $0 100 200                    # Validate blocks 100-200
   $0 100 1000 -j 16             # Use 16 parallel jobs
   $0 1000000 2000000 -j 32      # Validate 1M blocks with 32 jobs
+  L2_RPC=https://mainnet.ethscriptions.com/ $0 2000000   # Validate live block via RPC
 
 For ranges over 100 blocks, the scale validator will be used automatically.
 

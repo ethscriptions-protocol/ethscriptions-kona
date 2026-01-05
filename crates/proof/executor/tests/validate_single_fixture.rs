@@ -11,9 +11,9 @@ async fn test_validate_single_fixture() {
     let fixture_path = match env::var("FIXTURE_PATH") {
         Ok(path) => PathBuf::from(path),
         Err(_) => {
-            println!("❌ FIXTURE_PATH environment variable not set");
-            println!("Usage: FIXTURE_PATH=/path/to/fixture.tar.gz cargo test test_validate_single_fixture");
-            panic!("Missing FIXTURE_PATH");
+            eprintln!("FIXTURE_PATH not set; skipping fixture validation test");
+            eprintln!("Usage: FIXTURE_PATH=/path/to/fixture.tar.gz cargo test test_validate_single_fixture");
+            return;
         }
     };
     

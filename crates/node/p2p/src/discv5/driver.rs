@@ -470,6 +470,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
     #[tokio::test]
+    #[ignore = "requires network access"]
     async fn test_online_discv5_driver() {
         let CombinedKey::Secp256k1(secret_key) = CombinedKey::generate_secp256k1() else {
             unreachable!()
@@ -487,6 +488,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "requires network access"]
     async fn test_online_discv5_driver_bootstrap_testnet() {
         // Use a test directory to make sure bootstore
         // doesn't conflict with a local bootstore.
@@ -551,6 +553,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "requires network access"]
     async fn test_online_discv5_driver_bootstrap_mainnet() {
         kona_cli::init_test_tracing();
 

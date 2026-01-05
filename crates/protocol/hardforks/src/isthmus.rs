@@ -246,7 +246,7 @@ impl Hardfork for Isthmus {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_utils::check_deployment_code;
+    use crate::test_utils::{check_deployment_code, decode_expected_tx};
 
     use super::*;
     use alloc::vec;
@@ -300,30 +300,14 @@ mod tests {
         assert_eq!(isthmus_upgrade_tx.len(), 8);
 
         let expected_txs: Vec<Bytes> = vec![
-            hex::decode(include_str!("./bytecode/isthmus_tx_0.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/isthmus_tx_1.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/isthmus_tx_2.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/isthmus_tx_3.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/isthmus_tx_4.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/isthmus_tx_5.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/isthmus_tx_6.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/isthmus_tx_7.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
+            decode_expected_tx(include_str!("./bytecode/isthmus_tx_0.hex")),
+            decode_expected_tx(include_str!("./bytecode/isthmus_tx_1.hex")),
+            decode_expected_tx(include_str!("./bytecode/isthmus_tx_2.hex")),
+            decode_expected_tx(include_str!("./bytecode/isthmus_tx_3.hex")),
+            decode_expected_tx(include_str!("./bytecode/isthmus_tx_4.hex")),
+            decode_expected_tx(include_str!("./bytecode/isthmus_tx_5.hex")),
+            decode_expected_tx(include_str!("./bytecode/isthmus_tx_6.hex")),
+            decode_expected_tx(include_str!("./bytecode/isthmus_tx_7.hex")),
         ];
         for (i, expected) in expected_txs.iter().enumerate() {
             assert_eq!(isthmus_upgrade_tx[i], *expected);

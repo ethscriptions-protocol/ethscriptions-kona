@@ -17,6 +17,13 @@ use revm::{
 /// Minimum base fee in wei (1M wei)
 const MIN_BASE_FEE: u128 = 1_000_000;
 
+const ETHSCRIPTIONS_MAINNET_CHAIN_ID: u64 = 0xeeee;
+const ETHSCRIPTIONS_SEPOLIA_CHAIN_ID: u64 = 0xeeeea;
+
+const fn is_ethscriptions_chain(chain_id: u64) -> bool {
+    matches!(chain_id, ETHSCRIPTIONS_MAINNET_CHAIN_ID | ETHSCRIPTIONS_SEPOLIA_CHAIN_ID)
+}
+
 impl<P, H, Evm> StatelessL2Builder<'_, P, H, Evm>
 where
     P: TrieDBProvider,
@@ -32,7 +39,7 @@ where
         base_fee_params: &BaseFeeParams,
     ) -> ExecutorResult<EvmEnv<OpSpecId>> {
         let block_env =
-            Self::prepare_block_env(spec_id, parent_header, payload_attrs, base_fee_params)?;
+            Self::prepare_block_env(self.config, spec_id, parent_header, payload_attrs, base_fee_params)?;
         let cfg_env = self.evm_cfg_env(payload_attrs.payload_attributes.timestamp);
         Ok(EvmEnv::new(cfg_env, block_env))
     }
@@ -46,6 +53,7 @@ where
 
     /// Prepares a [BlockEnv] with the given [OpPayloadAttributes].
     pub(crate) fn prepare_block_env(
+        config: &RollupConfig,
         spec_id: OpSpecId,
         parent_header: &Header,
         payload_attrs: &OpPayloadAttributes,
@@ -61,8 +69,11 @@ where
             })
             .or_else(|| spec_id.is_enabled_in(OpSpecId::ECOTONE).then_some(0))
             .map(|e| BlobExcessGasAndPrice::new(e, spec_id.is_enabled_in(OpSpecId::ISTHMUS)));
-        let next_block_base_fee =
-            parent_header.next_block_base_fee(*base_fee_params).unwrap_or_default().max(MIN_BASE_FEE as u64);
+        let mut next_block_base_fee =
+            parent_header.next_block_base_fee(*base_fee_params).unwrap_or_default();
+        if !is_ethscriptions_chain(config.l2_chain_id) {
+            next_block_base_fee = next_block_base_fee.max(MIN_BASE_FEE as u64);
+        }
 
         Ok(BlockEnv {
             number: parent_header.number + 1,

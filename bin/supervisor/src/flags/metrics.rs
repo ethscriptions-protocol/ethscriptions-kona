@@ -39,7 +39,9 @@ impl MetricsArgs {
 mod tests {
     use super::*;
     use clap::Parser;
+    use std::ffi::OsString;
     use std::net::{IpAddr, Ipv4Addr};
+    use std::sync::Mutex;
 
     // Helper struct to parse MetricsArgs within a test CLI structure
     #[derive(Parser, Debug)]
@@ -48,8 +50,21 @@ mod tests {
         metrics: MetricsArgs,
     }
 
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn test_default_metrics_args() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        let original_enabled = std::env::var_os("METRICS_ENABLED");
+        let original_port = std::env::var_os("METRICS_PORT");
+        let original_addr = std::env::var_os("METRICS_ADDR");
+
+        unsafe {
+            std::env::remove_var("METRICS_ENABLED");
+            std::env::remove_var("METRICS_PORT");
+            std::env::remove_var("METRICS_ADDR");
+        }
+
         let cli = TestCli::parse_from(["test_app"]);
         assert!(!cli.metrics.enabled, "Default for metrics.enabled should be false.");
         assert_eq!(cli.metrics.port, 9090, "Default for metrics.port should be 9090.");
@@ -58,6 +73,12 @@ mod tests {
             IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)),
             "Default for metrics.addr should be 0.0.0.0."
         );
+
+        unsafe {
+            restore_env_var("METRICS_ENABLED", original_enabled);
+            restore_env_var("METRICS_PORT", original_port);
+            restore_env_var("METRICS_ADDR", original_addr);
+        }
     }
 
     #[test]
@@ -84,6 +105,11 @@ mod tests {
 
     #[test]
     fn test_metrics_args_from_env_var() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        let original_enabled = std::env::var_os("METRICS_ENABLED");
+        let original_port = std::env::var_os("METRICS_PORT");
+        let original_addr = std::env::var_os("METRICS_ADDR");
+
         unsafe {
             std::env::set_var("METRICS_ENABLED", "true");
             std::env::set_var("METRICS_PORT", "9999");
@@ -102,11 +128,10 @@ mod tests {
             "metrics.addr should be parsed from CLI."
         );
 
-        // cleanup the environment variables
         unsafe {
-            std::env::remove_var("METRICS_ENABLED");
-            std::env::remove_var("METRICS_PORT");
-            std::env::remove_var("METRICS_ADDR");
+            restore_env_var("METRICS_ENABLED", original_enabled);
+            restore_env_var("METRICS_PORT", original_port);
+            restore_env_var("METRICS_ADDR", original_addr);
         }
     }
 
@@ -130,10 +155,19 @@ mod tests {
             addr: IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)),
         };
         let result = args.init_metrics();
-        assert!(
-            result.is_ok(),
-            "init_metrics should return Ok when metrics are enabled. Error: {:?}",
-            result.err()
-        );
+        if let Err(err) = result {
+            let msg = err.to_string();
+            assert!(
+                msg.contains("Operation not permitted") || msg.contains("Permission denied"),
+                "init_metrics should return Ok, or fail with a permission error in restricted sandboxes. Error: {msg}",
+            );
+        }
+    }
+
+    unsafe fn restore_env_var(key: &str, value: Option<OsString>) {
+        match value {
+            Some(value) => unsafe { std::env::set_var(key, value) },
+            None => unsafe { std::env::remove_var(key) },
+        }
     }
 }

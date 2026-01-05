@@ -3,7 +3,7 @@
 use alloy_consensus::{Header, Receipt, TxEnvelope};
 use alloy_eips::BlockId;
 use alloy_primitives::B256;
-use alloy_provider::{Provider, RootProvider};
+use alloy_provider::{Provider, RootProvider, network::primitives::BlockTransactions};
 use alloy_transport::{RpcError, TransportErrorKind};
 use async_trait::async_trait;
 use kona_derive::{
@@ -74,6 +74,9 @@ pub enum AlloyChainProviderError {
     /// Failed to convert RPC receipts into consensus receipts.
     #[error("Failed to convert RPC receipts into consensus receipts {0}")]
     ReceiptsConversion(B256),
+    /// Transaction receipt not found.
+    #[error("Transaction receipt not found: {0}")]
+    TransactionReceiptNotFound(B256),
 }
 
 impl From<AlloyChainProviderError> for PipelineErrorKind {
@@ -89,6 +92,11 @@ impl From<AlloyChainProviderError> for PipelineErrorKind {
                 PipelineErrorKind::Temporary(PipelineError::Provider(
                     "Failed to convert RPC receipts into consensus receipts".to_string(),
                 ))
+            }
+            AlloyChainProviderError::TransactionReceiptNotFound(hash) => {
+                PipelineErrorKind::Temporary(PipelineError::Provider(format!(
+                    "Transaction receipt not found: {hash}"
+                )))
             }
         }
     }
@@ -137,11 +145,35 @@ impl ChainProvider for AlloyChainProvider {
             return Ok(receipts.clone());
         }
 
-        let receipts = self
-            .inner
-            .get_block_receipts(hash.into())
-            .await?
-            .ok_or(AlloyChainProviderError::BlockNotFound(hash.into()))?;
+        // Prefer `eth_getBlockReceipts` when available.
+        let receipts = match self.inner.get_block_receipts(hash.into()).await {
+            Ok(Some(receipts)) => receipts,
+            Ok(None) => return Err(AlloyChainProviderError::BlockNotFound(hash.into())),
+            Err(_) => {
+                // Fallback to per-tx receipts for RPCs that do not support `eth_getBlockReceipts`.
+                let block = self
+                    .inner
+                    .get_block_by_hash(hash)
+                    .await?
+                    .ok_or(AlloyChainProviderError::BlockNotFound(hash.into()))?;
+
+                let BlockTransactions::Hashes(tx_hashes) = block.transactions else {
+                    return Err(AlloyChainProviderError::BlockNotFound(hash.into()));
+                };
+
+                let mut receipts = Vec::with_capacity(tx_hashes.len());
+                for tx_hash in tx_hashes {
+                    let receipt = self
+                        .inner
+                        .get_transaction_receipt(tx_hash)
+                        .await?
+                        .ok_or(AlloyChainProviderError::TransactionReceiptNotFound(tx_hash))?;
+                    receipts.push(receipt);
+                }
+                receipts
+            }
+        };
+
         let consensus_receipts = receipts
             .into_iter()
             .map(|r| r.inner.into_primitives_receipt().as_receipt().cloned())

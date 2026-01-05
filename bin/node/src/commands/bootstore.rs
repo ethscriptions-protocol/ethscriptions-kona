@@ -54,10 +54,11 @@ impl BootstoreCommand {
 
     /// Prints information for the bootstore with the given chain ID.
     pub fn info(&self, chain_id: u64) -> anyhow::Result<()> {
-        let chain = kona_registry::OPCHAINS
+        let name = kona_registry::OPCHAINS
             .get(&chain_id)
-            .ok_or(anyhow::anyhow!("Chain ID {} not found in the registry", chain_id))?;
-        println!("{} Bootstore (Chain ID: {})", chain.name, chain_id);
+            .map(|chain| chain.name.as_str())
+            .unwrap_or("Custom Chain");
+        println!("{} Bootstore (Chain ID: {})", name, chain_id);
         let bootstore = BootStore::from_chain_id(chain_id, self.bootstore.clone(), vec![]);
         println!("Path: {}", bootstore.path.display());
         println!("Peer Count: {}", bootstore.peers.len());

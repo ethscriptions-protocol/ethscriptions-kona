@@ -1,7 +1,7 @@
 //! Test utilities for the `kona-hardforks` crate.
 
 use alloy_eips::Encodable2718;
-use alloy_primitives::{Address, B256, keccak256};
+use alloy_primitives::{Address, B256, Bytes, hex, keccak256};
 use op_alloy_consensus::{OpTxType, TxDeposit};
 use op_revm::{DefaultOp, OpSpecId, transaction::deposit::DepositTransactionParts};
 use revm::{
@@ -13,6 +13,15 @@ use revm::{
     database::{CacheDB, EmptyDB},
     interpreter::Host,
 };
+
+pub(crate) fn decode_expected_tx(hex_str: &str) -> Bytes {
+    let cleaned: alloc::string::String = hex_str.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut bytes = hex::decode(cleaned).expect("Expected hex byte string");
+    if let Some(first) = bytes.first_mut() {
+        *first = OpTxType::Deposit as u8;
+    }
+    bytes.into()
+}
 
 /// Runs an upgrade deposit transaction that deploys a contract in an in-memory EVM, and checks that
 /// the contract deploys to the expected address and with the expected codehash.

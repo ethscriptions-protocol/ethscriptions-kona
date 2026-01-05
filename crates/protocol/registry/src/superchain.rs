@@ -53,6 +53,17 @@ impl Registry {
             }
         }
 
+        // Ethscriptions app-chain rollup config (local fork).
+        // Kept out of superchain-registry sources since Ethscriptions is not an OP Stack chain.
+        const ETHSCRIPTIONS_MAINNET_CHAIN_ID: u64 = 0xeeee;
+        const ETHSCRIPTIONS_MAINNET_ROLLUP_CONFIG: &str =
+            include_str!("../../../../configs/ethscriptions-mainnet-rollup.json");
+        if !rollup_configs.contains_key(&ETHSCRIPTIONS_MAINNET_CHAIN_ID) {
+            let cfg: RollupConfig = serde_json::from_str(ETHSCRIPTIONS_MAINNET_ROLLUP_CONFIG)
+                .expect("Failed to parse ethscriptions mainnet rollup config");
+            rollup_configs.insert(ETHSCRIPTIONS_MAINNET_CHAIN_ID, cfg);
+        }
+
         Self { chain_list, op_chains, rollup_configs }
     }
 }

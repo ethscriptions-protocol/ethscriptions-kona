@@ -12,7 +12,7 @@ CHECKPOINT_INTERVAL=1000
 STATS_INTERVAL=60  # seconds
 MAX_RETRIES=2
 FAILURE_THRESHOLD=10  # percent
-L2_RPC="http://127.0.0.1:8545"
+L2_RPC="${L2_RPC:-http://127.0.0.1:8545}"
 RESULTS_DIR=""
 RESUME=false
 
@@ -94,10 +94,11 @@ if [ "$RESUME" = true ] && [ -f "$COMPLETED_FILE" ]; then
     echo "❌ Already failed: $FAILED_COUNT"
     
     # Rebuild queue excluding completed blocks
-    comm -23 <(seq $START_BLOCK $END_BLOCK | sort) <(sort "$COMPLETED_FILE") > "$QUEUE_FILE"
+    # macOS `seq` will print large numbers in scientific notation by default; force integer formatting.
+    comm -23 <(seq -f '%.0f' "$START_BLOCK" "$END_BLOCK" | sort) <(sort "$COMPLETED_FILE") > "$QUEUE_FILE"
 else
     # Fresh start
-    seq $START_BLOCK $END_BLOCK > "$QUEUE_FILE"
+    seq -f '%.0f' "$START_BLOCK" "$END_BLOCK" > "$QUEUE_FILE"
     > "$COMPLETED_FILE"
     > "$FAILED_FILE"
     echo '{"start_time":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","blocks_total":'$((END_BLOCK - START_BLOCK + 1))'}' > "$STATS_FILE"
@@ -260,9 +261,17 @@ validate_block_scaled() {
     rmdir "$lock_file"
     
     # Checkpoint if needed
-    local processed_count=$(wc -l < "$COMPLETED_FILE" | tr -d ' ')
-    if [ $((processed_count % CHECKPOINT_INTERVAL)) -eq 0 ]; then
-        save_checkpoint
+    local completed_count failed_count processed_count checkpoint_lock
+    completed_count=$(wc -l < "$COMPLETED_FILE" 2>/dev/null | tr -d ' ' || echo 0)
+    failed_count=$(wc -l < "$FAILED_FILE" 2>/dev/null | tr -d ' ' || echo 0)
+    processed_count=$((completed_count + failed_count))
+    if [ "$processed_count" -gt 0 ] && [ $((processed_count % CHECKPOINT_INTERVAL)) -eq 0 ]; then
+        # Avoid races where many workers hit the same multiple simultaneously.
+        checkpoint_lock="$LOCK_DIR/checkpoint_${processed_count}.lock"
+        if mkdir "$checkpoint_lock" 2>/dev/null; then
+            save_checkpoint
+            rmdir "$checkpoint_lock" 2>/dev/null || true
+        fi
     fi
 }
 

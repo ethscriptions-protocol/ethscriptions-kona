@@ -31,4 +31,4 @@ pub mod types;
 pub mod test_utils;
 
 mod helpers;
-pub use helpers::facet_deposits::derive_facet_deposits;
+pub use helpers::ethscriptions_deposits::derive_ethscriptions_deposits;

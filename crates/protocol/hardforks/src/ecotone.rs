@@ -201,7 +201,7 @@ impl Hardfork for Ecotone {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_utils::check_deployment_code;
+    use crate::test_utils::{check_deployment_code, decode_expected_tx};
 
     use super::*;
     use alloc::vec;
@@ -281,24 +281,12 @@ mod tests {
         assert_eq!(ecotone_upgrade_tx.len(), 6);
 
         let expected_txs: Vec<Bytes> = vec![
-            hex::decode(include_str!("./bytecode/ecotone_tx_0.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/ecotone_tx_1.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/ecotone_tx_2.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/ecotone_tx_3.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/ecotone_tx_4.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/ecotone_tx_5.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
+            decode_expected_tx(include_str!("./bytecode/ecotone_tx_0.hex")),
+            decode_expected_tx(include_str!("./bytecode/ecotone_tx_1.hex")),
+            decode_expected_tx(include_str!("./bytecode/ecotone_tx_2.hex")),
+            decode_expected_tx(include_str!("./bytecode/ecotone_tx_3.hex")),
+            decode_expected_tx(include_str!("./bytecode/ecotone_tx_4.hex")),
+            decode_expected_tx(include_str!("./bytecode/ecotone_tx_5.hex")),
         ];
         for (i, expected) in expected_txs.iter().enumerate() {
             assert_eq!(ecotone_upgrade_tx[i], *expected);

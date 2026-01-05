@@ -172,7 +172,23 @@ impl ValidatorNodeService for RollupNode {
             self.config.clone(),
             starting_forkchoice.safe,
             starting_origin,
-            OnlineBlobProvider::init(self.l1_beacon.clone()).await,
+            {
+                const ETHSCRIPTIONS_MAINNET_CHAIN_ID: u64 = 0xeeee;
+                const ETHSCRIPTIONS_SEPOLIA_CHAIN_ID: u64 = 0xeeeea;
+
+                if matches!(
+                    self.config.l2_chain_id,
+                    ETHSCRIPTIONS_MAINNET_CHAIN_ID | ETHSCRIPTIONS_SEPOLIA_CHAIN_ID
+                ) {
+                    OnlineBlobProvider {
+                        beacon_client: self.l1_beacon.clone(),
+                        genesis_time: 0,
+                        slot_interval: 12,
+                    }
+                } else {
+                    OnlineBlobProvider::init(self.l1_beacon.clone()).await
+                }
+            },
             l1_derivation_provider,
             l2_derivation_provider,
         )

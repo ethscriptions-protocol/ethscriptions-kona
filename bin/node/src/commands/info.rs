@@ -30,17 +30,32 @@ impl InfoCommand {
     pub fn run(&self, args: &GlobalArgs) -> anyhow::Result<()> {
         info!("Running info command");
 
-        let op_chain_config = OPCHAINS.get(&args.l2_chain_id).expect("No Chain config found");
-        let op_rollup_config =
-            ROLLUP_CONFIGS.get(&args.l2_chain_id).expect("No Rollup config found");
+        let rollup_config = ROLLUP_CONFIGS
+            .get(&args.l2_chain_id)
+            .ok_or(anyhow::anyhow!("No Rollup config found for chain ID {}", args.l2_chain_id))?;
 
-        println!("Name: {}", op_chain_config.name);
-        println!("Block Time: {}", op_chain_config.block_time);
-        println!("Identifier: {}", op_chain_config.chain_id);
-        println!("Public RPC - {}", op_chain_config.public_rpc);
-        println!("Sequencer RPC - {}", op_chain_config.sequencer_rpc);
-        println!("Explorer - {}", op_chain_config.explorer);
-        println!("Hardforks: {}", op_rollup_config.hardforks);
+        if let Some(chain_config) = OPCHAINS.get(&args.l2_chain_id) {
+            println!("Name: {}", chain_config.name);
+            println!("Block Time: {}", chain_config.block_time);
+            println!("Identifier: {}", chain_config.chain_id);
+            println!("Public RPC - {}", chain_config.public_rpc);
+            println!("Sequencer RPC - {}", chain_config.sequencer_rpc);
+            println!("Explorer - {}", chain_config.explorer);
+        } else {
+            println!("Name: Custom Chain");
+            println!("Identifier: {}", args.l2_chain_id);
+            println!("Block Time: {}", rollup_config.block_time);
+            println!(
+                "Genesis L1: {} (hash: {})",
+                rollup_config.genesis.l1.number, rollup_config.genesis.l1.hash
+            );
+            println!(
+                "Genesis L2: {} (hash: {})",
+                rollup_config.genesis.l2.number, rollup_config.genesis.l2.hash
+            );
+        }
+
+        println!("Hardforks: {}", rollup_config.hardforks);
         println!("-------------");
 
         Ok(())

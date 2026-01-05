@@ -143,7 +143,7 @@ mod test {
     use alloc::{vec, vec::Vec};
 
     use super::*;
-    use crate::test_utils::check_deployment_code;
+    use crate::test_utils::{check_deployment_code, decode_expected_tx};
 
     #[test]
     fn test_deploy_cross_l2_inbox_source() {
@@ -203,18 +203,10 @@ mod test {
         assert_eq!(interop_upgrade_tx.len(), 4);
 
         let expected_txs: Vec<Bytes> = vec![
-            hex::decode(include_str!("./bytecode/interop_tx_0.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/interop_tx_1.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/interop_tx_2.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
-            hex::decode(include_str!("./bytecode/interop_tx_3.hex").replace("\n", ""))
-                .unwrap()
-                .into(),
+            decode_expected_tx(include_str!("./bytecode/interop_tx_0.hex")),
+            decode_expected_tx(include_str!("./bytecode/interop_tx_1.hex")),
+            decode_expected_tx(include_str!("./bytecode/interop_tx_2.hex")),
+            decode_expected_tx(include_str!("./bytecode/interop_tx_3.hex")),
         ];
         for (i, expected) in expected_txs.iter().enumerate() {
             assert_eq!(interop_upgrade_tx[i], *expected);

@@ -46,7 +46,53 @@ mod tests {
     use super::*;
     use clap::Parser;
 
+    use std::ffi::OsString;
     use std::net::Ipv4Addr;
+    use std::sync::Mutex;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    const SUPERVISOR_ENV_VARS: &[&str] = &[
+        "L1_RPC",
+        "L2_CONSENSUS_NODES",
+        "L2_CONSENSUS_JWT_SECRET",
+        "DATADIR",
+        "DATADIR_SYNC_ENDPOINT",
+        "DEPENDENCY_SET",
+        "RPC_ADDR",
+        "RPC_PORT",
+    ];
+
+    struct EnvGuard {
+        originals: Vec<(&'static str, Option<OsString>)>,
+    }
+
+    impl EnvGuard {
+        fn capture(keys: &'static [&'static str]) -> Self {
+            let originals = keys.iter().map(|k| (*k, std::env::var_os(k))).collect();
+            Self { originals }
+        }
+
+        fn clear_all(&self) {
+            for (key, _) in &self.originals {
+                unsafe { std::env::remove_var(key) };
+            }
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            for (key, value) in self.originals.drain(..) {
+                unsafe {
+                    match value {
+                        Some(value) => std::env::set_var(key, value),
+                        None => std::env::remove_var(key),
+                    }
+                }
+            }
+        }
+    }
+
     // Helper struct to parse SupervisorArgs within a test CLI structure
     #[derive(Parser, Debug)]
     struct TestCli {
@@ -56,6 +102,10 @@ mod tests {
 
     #[test]
     fn test_supervisor_args_from_cli_required_only() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        let env = EnvGuard::capture(SUPERVISOR_ENV_VARS);
+        env.clear_all();
+
         let cli = TestCli::parse_from([
             "test_app",
             "--l1-rpc",
@@ -86,6 +136,10 @@ mod tests {
 
     #[test]
     fn test_supervisor_args_from_cli_all_args() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        let env = EnvGuard::capture(SUPERVISOR_ENV_VARS);
+        env.clear_all();
+
         let cli = TestCli::parse_from([
             "test_app",
             "--l1-rpc",
@@ -121,6 +175,9 @@ mod tests {
 
     #[test]
     fn test_supervisor_args_from_env_vars() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        let _env = EnvGuard::capture(SUPERVISOR_ENV_VARS);
+
         unsafe {
             // Set environment variables
             std::env::set_var("L1_RPC", "env_l1_rpc");
@@ -149,17 +206,5 @@ mod tests {
         assert_eq!(cli.supervisor.dependency_set, Some("env_dependency_set_path".to_string()));
         assert_eq!(cli.supervisor.rpc_address, IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)));
         assert_eq!(cli.supervisor.rpc_port, 9002);
-
-        unsafe {
-            // Clean up environment variables
-            std::env::remove_var("L1_RPC");
-            std::env::remove_var("L2_CONSENSUS_NODES");
-            std::env::remove_var("L2_CONSENSUS_JWT_SECRET");
-            std::env::remove_var("DATADIR");
-            std::env::remove_var("DATADIR_SYNC_ENDPOINT");
-            std::env::remove_var("DEPENDENCY_SET");
-            std::env::remove_var("RPC_ADDR");
-            std::env::remove_var("RPC_PORT");
-        }
     }
 }

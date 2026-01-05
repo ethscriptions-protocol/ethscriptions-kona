@@ -175,6 +175,7 @@ mod tests {
     const RPC_URL: &str = "https://docs-demo.quiknode.pro/";
 
     #[tokio::test]
+    #[ignore = "requires external RPC access"]
     async fn test_online_runtime_loader() {
         kona_cli::init_test_tracing();
 

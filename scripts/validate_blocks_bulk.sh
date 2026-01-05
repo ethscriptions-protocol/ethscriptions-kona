@@ -13,9 +13,12 @@ fi
 START_BLOCK=$1
 END_BLOCK=$2
 PARALLEL_JOBS=${3:-4}
+L2_RPC=${L2_RPC:-http://127.0.0.1:8545}
+export L2_RPC
 
 echo "🎯 Bulk validating blocks $START_BLOCK to $END_BLOCK"
 echo "🔧 Using $PARALLEL_JOBS parallel jobs"
+echo "🌐 L2 RPC: $L2_RPC"
 
 # Create results directory
 RESULTS_DIR="bulk_validation_results_$(date +%Y%m%d_%H%M%S)"
@@ -46,7 +49,7 @@ validate_block() {
     echo "Starting block $block" > "$log_file"
     
     # Create fixture from Geth
-    ./target/debug/execution-fixture --l2-rpc http://127.0.0.1:8545 --block-number $block --output-dir $temp_dir >> "$log_file" 2>&1
+    ./target/debug/execution-fixture --l2-rpc "$L2_RPC" --block-number "$block" --output-dir "$temp_dir" >> "$log_file" 2>&1
     
     if [ ! -f "$temp_dir/block-${block}.tar.gz" ]; then
         echo "FAILED: Fixture creation" > "$status_file"
@@ -74,8 +77,9 @@ validate_block() {
 
 export -f validate_block
 
-# Create list of blocks to validate
-seq $START_BLOCK $END_BLOCK > "$RESULTS_DIR/blocks_to_validate.txt"
+# Create list of blocks to validate.
+# macOS `seq` will print large numbers in scientific notation by default; force integer formatting.
+seq -f '%.0f' "$START_BLOCK" "$END_BLOCK" > "$RESULTS_DIR/blocks_to_validate.txt"
 
 # Run validations in parallel
 echo "📊 Starting parallel validation..."

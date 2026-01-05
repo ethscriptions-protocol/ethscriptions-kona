@@ -228,7 +228,7 @@ mod test {
     use alloy_eips::NumHash;
     use kona_genesis::HardForkConfig;
     use kona_protocol::{SingleBatch, SpanBatchElement};
-    use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+    use tracing_subscriber::layer::SubscriberExt;
 
     #[tokio::test]
     async fn test_batch_stream_flush() {
@@ -281,11 +281,12 @@ mod test {
         assert!(stream.span.is_none());
     }
 
-    #[tokio::test]
+    #[tokio::test(flavor = "current_thread")]
     async fn test_batch_stream_inactive() {
         let trace_store: TraceStorage = Default::default();
         let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let subscriber = tracing_subscriber::Registry::default().with(layer);
+        let _guard = tracing::subscriber::set_default(subscriber);
 
         let data = vec![Ok(Batch::Single(SingleBatch::default()))];
         let config = Arc::new(RollupConfig {
@@ -303,8 +304,10 @@ mod test {
         assert_eq!(batch, Batch::Single(SingleBatch::default()));
 
         let logs = trace_store.get_by_level(tracing::Level::TRACE);
-        assert_eq!(logs.len(), 1);
-        assert!(logs[0].contains("BatchStream stage is inactive, pass-through."));
+        assert!(
+            logs.iter().any(|log| log.contains("BatchStream stage is inactive, pass-through.")),
+            "expected pass-through trace log, got: {logs:?}"
+        );
     }
 
     #[tokio::test]

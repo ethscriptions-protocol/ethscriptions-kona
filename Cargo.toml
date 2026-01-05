@@ -21,6 +21,7 @@ members = [
   "crates/utilities/*",
   "examples/*",
 ]
+exclude = ["vendor/*"]
 default-members = [
   "bin/host",
   "bin/client",
@@ -232,49 +233,51 @@ ark-ff = { version = "0.5.0", default-features = false }
 secp256k1 = { version = "0.31.0", default-features = false }
 ark-bls12-381 = { version = "0.5.0", default-features = false }
 
-# REVM dependencies are patched to use Facet's fork with FCT support
-# By default, this uses the v3.1.0-facet tag from GitHub.
-# 
-# For local development, uncomment the path-based patches below and comment out the git patches:
 [patch.crates-io]
-# OP Alloy patches to use Facet's fork with 0x7d deposit type
-# op-alloy-network = { path = "../facet-op-alloy/crates/network" }
-# op-alloy-provider = { path = "../facet-op-alloy/crates/provider" }
-# op-alloy-consensus = { path = "../facet-op-alloy/crates/consensus" }
-# op-alloy-rpc-types = { path = "../facet-op-alloy/crates/rpc-types" }
-# op-alloy-rpc-jsonrpsee = { path = "../facet-op-alloy/crates/rpc-jsonrpsee" }
-# op-alloy-rpc-types-engine = { path = "../facet-op-alloy/crates/rpc-types-engine" }
-# For GitHub development, uncomment these lines and comment out the path-based patches above:
-op-alloy-network = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
-op-alloy-provider = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
-op-alloy-consensus = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
-op-alloy-rpc-types = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
-op-alloy-rpc-jsonrpsee = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
-op-alloy-rpc-types-engine = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
-revm = { version = "22.0.1", git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-revm-bytecode = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-revm-context = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-revm-context-interface = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-revm-database = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-revm-database-interface = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-revm-handler = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-revm-inspector = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-revm-interpreter = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-revm-precompile = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-revm-primitives = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-revm-state = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-op-revm = { version = "3.0.1", git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
-# For local development, uncomment these lines and comment out the git patches above:
-# revm = { version = "22.0.1", path = "../revm/crates/revm" }
-# revm-bytecode = { path = "../revm/crates/bytecode" }
-# revm-context = { path = "../revm/crates/context" }
-# revm-context-interface = { path = "../revm/crates/context/interface" }
-# revm-database = { path = "../revm/crates/database" }
-# revm-database-interface = { path = "../revm/crates/database/interface" }
-# revm-handler = { path = "../revm/crates/handler" }
-# revm-inspector = { path = "../revm/crates/inspector" }
-# revm-interpreter = { path = "../revm/crates/interpreter" }
-# revm-precompile = { path = "../revm/crates/precompile" }
-# revm-primitives = { path = "../revm/crates/primitives" }
-# revm-state = { path = "../revm/crates/state" }
-# op-revm = { version = "3.0.1", path = "../revm/crates/optimism" }
+# This fork vendors patched `op-alloy` and `revm` sources under `vendor/` (0x7d deposits, etc.).
+# If you prefer fetching from GitHub instead, comment out the path patches and uncomment the git
+# patches below (note: that requires network access and writes to `CARGO_HOME`).
+
+# OP Alloy patches (0x7d deposits)
+op-alloy-network = { path = "vendor/op-alloy/crates/network" }
+op-alloy-provider = { path = "vendor/op-alloy/crates/provider" }
+op-alloy-consensus = { path = "vendor/op-alloy/crates/consensus" }
+op-alloy-rpc-types = { path = "vendor/op-alloy/crates/rpc-types" }
+op-alloy-rpc-jsonrpsee = { path = "vendor/op-alloy/crates/rpc-jsonrpsee" }
+op-alloy-rpc-types-engine = { path = "vendor/op-alloy/crates/rpc-types-engine" }
+
+# REVM patches
+revm = { version = "22.0.1", path = "vendor/revm/crates/revm" }
+revm-bytecode = { path = "vendor/revm/crates/bytecode" }
+revm-context = { path = "vendor/revm/crates/context" }
+revm-context-interface = { path = "vendor/revm/crates/context/interface" }
+revm-database = { path = "vendor/revm/crates/database" }
+revm-database-interface = { path = "vendor/revm/crates/database/interface" }
+revm-handler = { path = "vendor/revm/crates/handler" }
+revm-inspector = { path = "vendor/revm/crates/inspector" }
+revm-interpreter = { path = "vendor/revm/crates/interpreter" }
+revm-precompile = { path = "vendor/revm/crates/precompile" }
+revm-primitives = { path = "vendor/revm/crates/primitives" }
+revm-state = { path = "vendor/revm/crates/state" }
+op-revm = { version = "3.0.1", path = "vendor/revm/crates/optimism" }
+
+# Git patches (optional):
+# op-alloy-network = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
+# op-alloy-provider = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
+# op-alloy-consensus = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
+# op-alloy-rpc-types = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
+# op-alloy-rpc-jsonrpsee = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
+# op-alloy-rpc-types-engine = { git = "https://github.com/0xFacet/facet-op-alloy", tag = "v0.15.4-facet" }
+# revm = { version = "22.0.1", git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# revm-bytecode = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# revm-context = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# revm-context-interface = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# revm-database = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# revm-database-interface = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# revm-handler = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# revm-inspector = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# revm-interpreter = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# revm-precompile = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# revm-primitives = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# revm-state = { git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }
+# op-revm = { version = "3.0.1", git = "https://github.com/0xFacet/facet-revm", tag = "v3.1.0-facet" }

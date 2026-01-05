@@ -37,3 +37,6 @@ pub use batch::{
 
 mod attributes_queue;
 pub use attributes_queue::AttributesQueue;
+
+mod ethscriptions;
+pub use ethscriptions::EthscriptionsAttributesStage;

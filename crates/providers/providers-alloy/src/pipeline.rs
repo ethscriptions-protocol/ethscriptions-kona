@@ -8,6 +8,7 @@ use kona_derive::{
     pipeline::{DerivationPipeline, PipelineBuilder},
     prelude::{AttributesQueueStage, StatefulAttributesBuilder},
     sources::EthereumDataSource,
+    stages::EthscriptionsAttributesStage,
     traits::{L2ChainProvider, OriginProvider, Pipeline, SignalReceiver},
     types::{PipelineResult, ResetSignal, Signal, StepResult},
 };
@@ -26,6 +27,10 @@ pub type OnlineDerivationPipeline = DerivationPipeline<
     AlloyL2ChainProvider,
 >;
 
+/// An online derivation pipeline for the Ethscriptions app-chain.
+pub type EthscriptionsDerivationPipeline =
+    DerivationPipeline<EthscriptionsAttributesStage<AlloyChainProvider, OnlineAttributesBuilder>, AlloyL2ChainProvider>;
+
 /// An RPC-backed Ethereum data source.
 pub type OnlineDataProvider =
     EthereumDataSource<AlloyChainProvider, OnlineBlobProvider<OnlineBeaconClient>>;
@@ -35,11 +40,17 @@ pub type OnlineDataProvider =
 pub type OnlineAttributesBuilder =
     StatefulAttributesBuilder<AlloyChainProvider, AlloyL2ChainProvider>;
 
+#[derive(Debug)]
+enum OnlinePipelineInner {
+    Op(OnlineDerivationPipeline),
+    Ethscriptions(EthscriptionsDerivationPipeline),
+}
+
 /// An oracle-backed derivation pipeline.
 #[derive(Debug)]
 pub struct OnlinePipeline {
     /// The internal derivation pipeline.
-    pub pipeline: OnlineDerivationPipeline,
+    pipeline: OnlinePipelineInner,
 }
 
 impl OnlinePipeline {
@@ -52,36 +63,47 @@ impl OnlinePipeline {
         chain_provider: AlloyChainProvider,
         mut l2_chain_provider: AlloyL2ChainProvider,
     ) -> PipelineResult<Self> {
+        const ETHSCRIPTIONS_MAINNET_CHAIN_ID: u64 = 0xeeee;
+        const ETHSCRIPTIONS_SEPOLIA_CHAIN_ID: u64 = 0xeeeea;
+
         let attributes = StatefulAttributesBuilder::new(
             cfg.clone(),
             l2_chain_provider.clone(),
             chain_provider.clone(),
         );
-        let dap = EthereumDataSource::new_from_parts(chain_provider.clone(), blob_provider, &cfg);
 
-        let mut pipeline = PipelineBuilder::new()
-            .rollup_config(cfg.clone())
-            .dap_source(dap)
-            .l2_chain_provider(l2_chain_provider.clone())
-            .chain_provider(chain_provider)
-            .builder(attributes)
-            .origin(l1_origin)
-            .build();
+        let system_config = l2_chain_provider
+            .system_config_by_number(l2_safe_head.block_info.number, cfg.clone())
+            .await
+            .ok();
 
-        // Reset the pipeline to populate the initial system configuration in L1 Traversal.
-        pipeline
-            .signal(
-                ResetSignal {
-                    l2_safe_head,
-                    l1_origin,
-                    system_config: l2_chain_provider
-                        .system_config_by_number(l2_safe_head.block_info.number, cfg.clone())
-                        .await
-                        .ok(),
-                }
-                .signal(),
-            )
-            .await?;
+        let pipeline = if matches!(
+            cfg.l2_chain_id,
+            ETHSCRIPTIONS_MAINNET_CHAIN_ID | ETHSCRIPTIONS_SEPOLIA_CHAIN_ID
+        ) {
+            let stage =
+                EthscriptionsAttributesStage::new(cfg.clone(), chain_provider, attributes, l1_origin);
+            let mut pipeline = DerivationPipeline::new(stage, cfg.clone(), l2_chain_provider.clone());
+            pipeline
+                .signal(ResetSignal { l2_safe_head, l1_origin, system_config }.signal())
+                .await?;
+            OnlinePipelineInner::Ethscriptions(pipeline)
+        } else {
+            let dap = EthereumDataSource::new_from_parts(chain_provider.clone(), blob_provider, &cfg);
+            let mut pipeline = PipelineBuilder::new()
+                .rollup_config(cfg.clone())
+                .dap_source(dap)
+                .l2_chain_provider(l2_chain_provider.clone())
+                .chain_provider(chain_provider)
+                .builder(attributes)
+                .origin(l1_origin)
+                .build();
+
+            pipeline
+                .signal(ResetSignal { l2_safe_head, l1_origin, system_config }.signal())
+                .await?;
+            OnlinePipelineInner::Op(pipeline)
+        };
 
         Ok(Self { pipeline })
     }
@@ -91,14 +113,20 @@ impl OnlinePipeline {
 impl SignalReceiver for OnlinePipeline {
     /// Receives a signal from the driver.
     async fn signal(&mut self, signal: Signal) -> PipelineResult<()> {
-        self.pipeline.signal(signal).await
+        match &mut self.pipeline {
+            OnlinePipelineInner::Op(p) => p.signal(signal).await,
+            OnlinePipelineInner::Ethscriptions(p) => p.signal(signal).await,
+        }
     }
 }
 
 impl OriginProvider for OnlinePipeline {
     /// Returns the optional L1 [BlockInfo] origin.
     fn origin(&self) -> Option<BlockInfo> {
-        self.pipeline.origin()
+        match &self.pipeline {
+            OnlinePipelineInner::Op(p) => p.origin(),
+            OnlinePipelineInner::Ethscriptions(p) => p.origin(),
+        }
     }
 }
 
@@ -106,7 +134,10 @@ impl Iterator for OnlinePipeline {
     type Item = OpAttributesWithParent;
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.pipeline.next()
+        match &mut self.pipeline {
+            OnlinePipelineInner::Op(p) => p.next(),
+            OnlinePipelineInner::Ethscriptions(p) => p.next(),
+        }
     }
 }
 
@@ -114,17 +145,26 @@ impl Iterator for OnlinePipeline {
 impl Pipeline for OnlinePipeline {
     /// Peeks at the next [OpAttributesWithParent] from the pipeline.
     fn peek(&self) -> Option<&OpAttributesWithParent> {
-        self.pipeline.peek()
+        match &self.pipeline {
+            OnlinePipelineInner::Op(p) => p.peek(),
+            OnlinePipelineInner::Ethscriptions(p) => p.peek(),
+        }
     }
 
     /// Attempts to progress the pipeline.
     async fn step(&mut self, cursor: L2BlockInfo) -> StepResult {
-        self.pipeline.step(cursor).await
+        match &mut self.pipeline {
+            OnlinePipelineInner::Op(p) => p.step(cursor).await,
+            OnlinePipelineInner::Ethscriptions(p) => p.step(cursor).await,
+        }
     }
 
     /// Returns the rollup config.
     fn rollup_config(&self) -> &RollupConfig {
-        self.pipeline.rollup_config()
+        match &self.pipeline {
+            OnlinePipelineInner::Op(p) => p.rollup_config(),
+            OnlinePipelineInner::Ethscriptions(p) => p.rollup_config(),
+        }
     }
 
     /// Returns the [SystemConfig] by L2 number.
@@ -132,6 +172,9 @@ impl Pipeline for OnlinePipeline {
         &mut self,
         number: u64,
     ) -> Result<SystemConfig, PipelineErrorKind> {
-        self.pipeline.system_config_by_number(number).await
+        match &mut self.pipeline {
+            OnlinePipelineInner::Op(p) => p.system_config_by_number(number).await,
+            OnlinePipelineInner::Ethscriptions(p) => p.system_config_by_number(number).await,
+        }
     }
 }

@@ -4,6 +4,11 @@ This suite provides tools for validating blocks at scale, ensuring Kona + REVM p
 
 ## Quick Start
 
+> [!NOTE]
+>
+> This fork targets **Ethscriptions mainnet (chain id `0xeeee`)**. Chain-specific details (genesis,
+> rollup config, protocol scope) live in `ETHSCRIPTIONS_MAINNET.md`.
+
 ```bash
 # Validate a single block
 ./scripts/validate.sh 6
@@ -16,6 +21,20 @@ This suite provides tools for validating blocks at scale, ensuring Kona + REVM p
 
 # Resume a previous validation run
 ./scripts/validate.sh 1000000 2000000 -r validation_1000000_2000000_20241210_120000
+
+# Validate against a remote archive node (requires debug_* RPC methods)
+L2_RPC=https://mainnet.ethscriptions.com/ ./scripts/validate.sh 2000000
+
+# Compare Ethscriptions derivation output (L1→L2 txs) vs live L2 blocks
+L1_RPC=<L1_RPC> \
+L2_RPC=https://mainnet.ethscriptions.com/ \
+cargo run -p ethscriptions-derivation-compare -- 1999990 2000010
+
+# (Same, via helper script)
+./scripts/compare_derivation.sh 1999990 2000010
+
+# Run a small “confidence sampling” suite (derivation + STF across several ranges)
+./scripts/verify_ethscriptions_mainnet_sample.sh
 ```
 
 ## Architecture
@@ -38,6 +57,9 @@ The validation suite consists of:
 2. **Validation**: Runs the fixture through Kona's execution engine
 3. **Comparison**: Verifies the resulting state root matches Geth's state root
 
+The `ethscriptions-derivation-compare` example validates the *derivation rules* (derived payload
+transaction bytes) separately from STF execution.
+
 ## Performance
 
 - Process-based parallelism for complete isolation
@@ -47,24 +69,21 @@ The validation suite consists of:
 
 ## Implementation Details
 
-- FCT (Facet Compute Token) support with custom rollup config
-- Handles deposit transactions with mint values
-- Proper gas fee deduction from minted amounts
-- Support for custom chains not in the registry
+- Supports `0x7d` (Bluebird) deposit transactions
+- Supports custom chains not present in `kona-registry`
 
 ## REVM Dependencies
 
-This project uses a custom fork of REVM with FCT support:
+This fork relies on patched `revm` and `op-alloy` dependencies for `0x7d` deposits:
 
-- **Default**: Uses `0xFacet/facet-revm` branch `facet-initial-changes` from GitHub
-- **Local Development**: Switch to local REVM with `./scripts/switch-revm.sh local`
-- **Switch Back**: Return to GitHub deps with `./scripts/switch-revm.sh github`
-
-The local development path expects REVM to be at `../revm` relative to this project.
+- **Default**: Uses vendored sources at `vendor/revm` and `vendor/op-alloy`
+- **Optional**: Use `./scripts/switch-revm.sh` and `./scripts/switch-op-alloy.sh` to toggle patches in `Cargo.toml`
 
 ## Testing
 
 The validation suite has been tested with:
 - Single block validation (block 6)
-- Range validation (blocks 5-7, 100-200)
-- FCT mint transactions with proper gas deduction
+- Small-range validation (blocks 5-7, 100-200)
+- Scale validation (1000-block ranges) against `https://mainnet.ethscriptions.com/`:
+  - `6725129..6726128`
+  - `2000000..2000999`

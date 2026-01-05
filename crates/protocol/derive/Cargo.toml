@@ -23,6 +23,7 @@ alloy-rpc-types-engine.workspace = true
 alloy-rlp = { workspace = true, features = ["derive"] }
 alloy-consensus = { workspace = true, features = ["k256"] }
 alloy-primitives = { workspace = true, features = ["rlp", "k256", "map"] }
+alloy-sol-types.workspace = true
 
 # Op Alloy
 op-alloy-rpc-types-engine.workspace = true
@@ -34,6 +35,11 @@ tracing.workspace = true
 async-trait.workspace = true
 thiserror.workspace = true
 serde = { workspace = true, optional = true }
+sha2.workspace = true
+base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }
+miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-alloc"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
+crc = { version = "3.3.0" }
 
 # `test-utils` feature dependencies
 spin = { workspace = true, optional = true }
@@ -80,30 +86,6 @@ test-utils = [
   "dep:spin",
   "dep:tracing-subscriber",
 ]
-
-[[example]]
-name = "derive_blocks"
-path = "examples/derive_blocks.rs"
-
-[[example]]
-name = "simple_derive_test"
-path = "examples/simple_derive_test.rs"
-
-[[example]]
-name = "test_facet_derivation"
-path = "examples/test_facet_derivation.rs"
-
-[[example]]
-name = "derive_blocks_fixed"
-path = "examples/derive_blocks_fixed.rs"
-
-[[example]]
-name = "test_derivation_simple"
-path = "examples/test_derivation_simple.rs"
-
-[[example]]
-name = "working_derivation_test"
-path = "examples/working_derivation_test.rs"
 
 [package.metadata.cargo-udeps.ignore]
 # `kona-derive` is self-referenced in dev-dependencies to always enable the `test-utils` feature in `cfg(test)`.

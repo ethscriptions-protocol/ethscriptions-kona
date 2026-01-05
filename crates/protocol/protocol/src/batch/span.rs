@@ -520,7 +520,13 @@ mod tests {
     use kona_genesis::{ChainGenesis, HardForkConfig};
     use op_alloy_consensus::OpBlock;
     use tracing::Level;
-    use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+    use tracing_subscriber::layer::SubscriberExt;
+
+    fn install_tracing(storage: TraceStorage) -> tracing::subscriber::DefaultGuard {
+        let layer = CollectingLayer::new(storage);
+        let subscriber = tracing_subscriber::Registry::default().with(layer);
+        tracing::subscriber::set_default(subscriber)
+    }
 
     #[test]
     fn test_timestamp() {
@@ -620,8 +626,7 @@ mod tests {
     #[tokio::test]
     async fn test_check_batch_missing_l1_block_input() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig::default();
         let l1_blocks = vec![];
@@ -636,13 +641,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("missing L1 block input, cannot proceed with batch checking"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batches_is_empty() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig::default();
         let l1_blocks = vec![BlockInfo::default()];
@@ -657,6 +662,7 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("empty span batch, cannot proceed with batch checking"));
+        drop(guard);
     }
 
     #[tokio::test]
@@ -680,8 +686,7 @@ mod tests {
     #[tokio::test]
     async fn test_eager_block_missing_origins() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig::default();
         let block = BlockInfo { number: 9, ..Default::default() };
@@ -702,13 +707,13 @@ mod tests {
             block.id()
         );
         assert!(logs[0].contains(&str));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_delta_inactive() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             hardforks: HardForkConfig { delta_time: Some(10), ..Default::default() },
@@ -733,13 +738,13 @@ mod tests {
             block.timestamp
         );
         assert!(logs[0].contains(&str));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_out_of_order() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             hardforks: HardForkConfig { delta_time: Some(0), ..Default::default() },
@@ -765,13 +770,13 @@ mod tests {
         assert!(logs[0].contains(
             "received out-of-order batch for future processing after next batch (21 > 20)"
         ));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_no_new_blocks() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             hardforks: HardForkConfig { delta_time: Some(0), ..Default::default() },
@@ -795,13 +800,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("span batch has no new blocks after safe head"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_overlapping_blocks_tx_count_mismatch() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             hardforks: HardForkConfig { delta_time: Some(0), ..Default::default() },
@@ -864,13 +869,13 @@ mod tests {
         assert!(logs[0].contains(
             "overlapped block's tx count does not match, safe_block_txs: 0, batch_txs: 1"
         ));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_overlapping_blocks_tx_mismatch() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             hardforks: HardForkConfig { delta_time: Some(0), ..Default::default() },
@@ -946,13 +951,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("overlapped block's transaction does not match"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_block_timestamp_lt_l1_origin() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             hardforks: HardForkConfig { delta_time: Some(0), ..Default::default() },
@@ -983,13 +988,13 @@ mod tests {
             l1_block.id(),
         );
         assert!(logs[0].contains(&str));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_misaligned_timestamp() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             hardforks: HardForkConfig { delta_time: Some(0), ..Default::default() },
@@ -1014,13 +1019,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("batch has misaligned timestamp, block time is too short"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_misaligned_without_overlap() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             hardforks: HardForkConfig { delta_time: Some(0), ..Default::default() },
@@ -1045,13 +1050,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("batch has misaligned timestamp, not overlapped exactly"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_failed_to_fetch_l2_block() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             hardforks: HardForkConfig { delta_time: Some(0), ..Default::default() },
@@ -1077,13 +1082,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("failed to fetch L2 block number 40: Block not found"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_parent_hash_fail() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             hardforks: HardForkConfig { delta_time: Some(0), ..Default::default() },
@@ -1122,13 +1127,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("parent block mismatch, expected: 40, received: 41"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_sequence_window_expired() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             hardforks: HardForkConfig { delta_time: Some(0), ..Default::default() },
@@ -1169,13 +1174,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("batch was included too late, sequence window expired"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_starting_epoch_too_far_ahead() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1220,13 +1225,13 @@ mod tests {
         assert_eq!(logs.len(), 1);
         let str = "batch is for future epoch too far ahead, while it has the next timestamp, so it must be invalid. starting epoch: 10 | next epoch: 9";
         assert!(logs[0].contains(str));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_epoch_hash_mismatch() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1281,13 +1286,13 @@ mod tests {
             l1_block_hash,
         );
         assert!(logs[0].contains(&str));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_need_more_l1_blocks() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1334,13 +1339,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::INFO);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("need more l1 blocks to check entire origins of span batch"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_drop_batch_epoch_too_old() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1391,13 +1396,13 @@ mod tests {
             l2_block.block_info.id(),
         );
         assert!(logs[0].contains(&str));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_exceeds_max_seq_drif() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1447,13 +1452,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::INFO);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("batch exceeded sequencer time drift without adopting next origin, and next L1 origin would have been valid"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_continuing_with_empty_batch() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1506,13 +1511,13 @@ mod tests {
         assert!(infos[0].contains(
             "continuing with empty batch before late L1 block to preserve L2 time invariant"
         ));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_exceeds_sequencer_time_drift() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1575,13 +1580,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("batch exceeded sequencer time drift, sequencer must adopt new L1 origin to include transactions again, max_time: 10"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_empty_txs() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1640,13 +1645,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("transaction data must not be empty, but found empty tx"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_with_deposit_tx() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1707,13 +1712,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("sequencers may not embed any deposits into batch data, but found tx that has one, tx_index: 0"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_with_eip7702_tx() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1776,13 +1781,13 @@ mod tests {
         assert!(
             logs[0].contains("EIP-7702 transactions are not supported pre-isthmus. tx_index: 0")
         );
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_failed_to_fetch_payload() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1829,13 +1834,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("failed to fetch block number 41: L2 Block not found"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_failed_to_extract_l2_block_info() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let cfg = RollupConfig {
             seq_window_size: 100,
@@ -1897,13 +1902,13 @@ mod tests {
             b256!("0e2ee9abe94ee4514b170d7039d8151a7469d434a8575dbab5bd4187a27732dd"),
         );
         assert!(logs[0].contains(&str));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_overlapped_blocks_origin_mismatch() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let payload_block_hash =
             b256!("0e2ee9abe94ee4514b170d7039d8151a7469d434a8575dbab5bd4187a27732dd");
@@ -1967,13 +1972,13 @@ mod tests {
         let logs = trace_store.get_by_level(Level::WARN);
         assert_eq!(logs.len(), 1);
         assert!(logs[0].contains("overlapped block's L1 origin number does not match"));
+        drop(guard);
     }
 
     #[tokio::test]
     async fn test_check_batch_valid_with_genesis_epoch() {
         let trace_store: TraceStorage = Default::default();
-        let layer = CollectingLayer::new(trace_store.clone());
-        tracing_subscriber::Registry::default().with(layer).init();
+        let guard = install_tracing(trace_store.clone());
 
         let payload_block_hash =
             b256!("0e2ee9abe94ee4514b170d7039d8151a7469d434a8575dbab5bd4187a27732dd");
@@ -2041,5 +2046,6 @@ mod tests {
             BatchValidity::Accept
         );
         assert!(trace_store.is_empty());
+        drop(guard);
     }
 }
